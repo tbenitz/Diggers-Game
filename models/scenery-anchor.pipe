@@ -1,0 +1,13 @@
+# BURROW cast steel recovery station. Z-up, dimensions in metres.
+# Generate: bob eval --scene --out scenery-anchor.obj scenery-anchor.pipe
+foundation = box(1.16, 1.16, .65, z0=-.52) | bevel(vertical,.14) | mat("concrete")
+socket = box(.94,.94,.09, z0=.13) | bevel(vertical,.1) | mat("steel")
+washers = cyl(.073,.05, segs=8, at=[(x,y,.235) for x in (-.36,.36) for y in (-.36,.36)]) | mat("aluminum")
+bolts = cyl(.045,.08, segs=6, at=[(x,y,.26) for x in (-.36,.36) for y in (-.36,.36)]) | mat("brushed_steel")
+post = cyl(.235,1.10,z0=.22,segs=12) | mat(color=(.92,.49,.055),roughness=.47)
+brace = extrude2d([(.19,.22),(.443,.22),(.19,.65)],.06) | move(0,0,-.03) | rot(90,0,0) | radial(4) | mat("steel")
+bands = cyl(.24,.12,segs=12,at=[(0,0,h) for h in (.69,1.15)]) | mat("rubber")
+reflector = cyl(.242,.055,segs=12,z0=1.124) | mat("ceramic")
+flange = cyl(.29,.105,segs=16,z0=1.29) | mat("brushed_steel")
+lug = box(.40,.155,.39,z0=1.39) | bevel(vertical,.04) | cut(cyl(.107,.34,axis=y,segs=16,at=(0,0,1.59))) | mat("steel")
+warning = cyl(.128,.177,axis=y,segs=16,at=(0,0,1.59)) | cut(cyl(.106,.28,axis=y,segs=16,at=(0,0,1.59))) | mat(color=(.96,.53,.05))

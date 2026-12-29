@@ -1,0 +1,6 @@
+# BURROW quick release coupler: shouldered drive flange, eight weight-relief
+# ports and eight independent lock pin bores. Z axis points along drive line.
+_hub = revolve([(0.245,-0.11),(0.34,-0.11),(0.355,-0.095),(0.355,-0.056),(0.57,-0.056),(0.59,-0.036),(0.59,0.035),(0.57,0.055),(0.37,0.055),(0.35,0.075),(0.35,0.098),(0.337,0.11),(0.245,0.11),(0.245,-0.11)], segs=32)
+_port = box(0.11,0.15,0.2,at=(0.458,0,0)) | bevel(vertical,0.033,segs=1) | radial(8)
+_pins = cyl(0.03,0.25,segs=8,at=(0.462*cos(pi/8),0.462*sin(pi/8),0)) | radial(8)
+coupler = _hub | cut(_port) | cut(_pins) | mat("brushed_steel")
