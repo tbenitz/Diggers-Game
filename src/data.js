@@ -59,7 +59,7 @@ export const upgrades=[
 export const gear=[
  ['anchor','Recovery anchor'],['mat','Recovery mat'],['board','Traction boards'],['jack','Portable jack'],
  ['spade','Dig by hand'],['repair','Repair kit'],['spool','Replace cable'],['lamp','Work light'],['crate','Equipment crate'],
- ['flag','Survey marker'],['fill','Backfill'],['smooth','Smooth ground'],['flat','Grade road'],
+ ['flag','Survey marker'],['fill','Backfill'],['smooth','Smooth ground'],['flat','Grade road'],['shaft','Vertical shaft'],
  ['bench','Workbench'],['service','Repair station'],['rack','Storage rack'],['power','Charging station'],['fuel','Fuel station'],
  ['hoist','Garage lift'],['seat','Bench seat'],['platform','Observation deck'],['arch','Tunnel supports'],
  ['bridge','Bridge span'],['ramp','Access ramp'],['door','Sliding gate'],['planter','Planter'],['floor','Flooring'],['shed','Field garage']

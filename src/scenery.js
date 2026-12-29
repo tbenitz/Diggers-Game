@@ -70,6 +70,7 @@ export function createScenery(scene,terrain,seed,collectedIDs=[]){
     }else put('stand',x,y,z,s,s,s,tint,a);
   }
   function stone(x,y,z,s,tint,a,close){
+    if(collected.has('Rock outcrop_'+Math.round(10*x)+'_'+Math.round(10*z)))return;
     put('boulder',x,y-.13*s,z,s,.83*s,.86*s,tint,a);
     if(close){
       contact(x,y,z,s*1.41);

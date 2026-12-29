@@ -28,7 +28,7 @@ function persist(explicit=false){
  return save(s.mode,s).then(()=>{if(explicit)notify('Progress saved on this device')}).catch(e=>notify(e.message));
 }
 async function init(){
- if(!cfg.backend&&navigator.gpu){
+ if(!cfg.backend&&navigator.gpu&&!new URLSearchParams(location.search).has('webgl')){
   try{
    const adapter=await navigator.gpu.requestAdapter({powerPreference:'high-performance'});
    if(adapter){
@@ -45,6 +45,7 @@ async function init(){
  resize();displayBay();await document.fonts.ready;renderer.setAnimationLoop(frame);
 }
 function resize(reset=true){
+ bayPainted=false;
  aspect=innerWidth/innerHeight;
  if(reset)resolution=[.73,1,1.35][cfg.quality];
  const ratio=Math.min(devicePixelRatio,resolution,Math.sqrt((cfg.quality===2?2600000:1550000)/(innerWidth*innerHeight)));
@@ -54,6 +55,7 @@ function resize(reset=true){
 }
 addEventListener('resize',()=>resize());
 function replaceRig(){
+ bayPainted=false;
  if(rig){rig.root.removeFromParent();rig.dispose()}
  rig=createRig(selected,prefab());(ingame?scene:bay.scene).add(rig.root);
 }
@@ -63,7 +65,8 @@ function displayBay(){
  garage(selected,cfg.mode,paint(),!!s,s&&!infinite(s)&&!s.owned.includes(selected),cfg.mute);
 }
 function close(){
- $('overlay').hidden=true;rebinding='';pane='';pressed.clear();$('panel').replaceChildren();
+ if(!$('overlay').hidden)pressed.clear();
+ $('overlay').hidden=true;rebinding='';pane='';$('panel').replaceChildren();
  if(ingame)fx.unlock();
 }
 function pause(){modal('Paused',`<div class="row gap">${btn('close','Resume '+icon('play'),'primary')}${btn('save','Save now')}${btn('bay','Save & return to bay')}</div>${grid([
@@ -116,7 +119,7 @@ function settings(){
  for(const name of ['quality','backend','auto','fast','audio','volume'])$(name).oninput=e=>{
   const el=e.target;
   if(name==='audio')cfg.mute=!el.checked;else cfg[name]=el.type==='checkbox'?el.checked:+el.value;
-  if(name==='quality')resize();saveConfig();
+  if(name==='quality'||name==='auto')resize();saveConfig();
   document.querySelector('[data-do="sound"]').innerHTML=icon(cfg.mute?'silent':'sound');
  };
 }
@@ -142,7 +145,7 @@ function workshop(tab='up'){
 }
 function total(){return Object.entries(s.samples).reduce((a,[i,n])=>a+rocks[i][3]*n,0)}
 function equipment(tab='tools'){
- const list=tab==='tools'?gear.slice(0,13):gear.slice(13);
+ const list=tab==='tools'?gear.slice(0,14):gear.slice(14);
  modal('Field equipment',`<p>Choose to use or place ahead. Repeat with ${keyName(cfg.keys.place)}. Use nearby stations with ${keyName(cfg.keys.interact)}.</p><div class="gap">${grid(list.map(([id,n])=>opt('tool:'+id,n,'',price(s,cost(id)),sim.tool===id)))}</div>${btn('remove','Remove nearest structure')}`,money(s),true,btn('build:tools','Tools',tab==='tools'?'selected':'')+btn('build:base','Base construction',tab==='base'?'selected':'')+btn('winch','Winch controls'));
 }
 function map(tab){
@@ -158,7 +161,6 @@ function winch(){
 function action(cmd,el){
  let [id,arg]=cmd.split(':'),i=Number(arg);
  if(loading)return;
- fx?.mute();
  const simple=['exit','view','hud','light','drill','interact','reset','place','drone','expand','power','level','radar'];
  if(simple.includes(id)&&sim){
   close();
@@ -177,7 +179,7 @@ function action(cmd,el){
   if(id==='interact'&&!sim.collect()&&!build.interact())notify('Move closer to a sample or station');
   return;
  }
- pressed.clear();pane=id;
+ fx?.mute();pressed.clear();pane=id;
  switch(id){
   case 'close':close();break;
   case 'play':play();break;
@@ -203,7 +205,7 @@ function action(cmd,el){
   case 'mode':modal('Choose a mode',grid(modes.map(([n,d],j)=>opt('slot:'+j,n,d,'Slot 0'+(j+1),cfg.mode===j))),'Separate local saves');break;
   case 'slot':loading=true;restore(i).then(data=>{cfg.mode=i;s=data;selected=s?.rig??selected;paints=s?.paint||{};loading=false;close();displayBay();saveConfig()});break;
   case 'demo':modal('System test',grid([['drill','Run the drill'],['suspension','Flex suspension'],['winch','Deploy winch'],['exit','Open tailgate'],['idle','Reset pose']].map(([k,n])=>opt('preview:'+k,n))),trucks[selected][0]);break;
-  case 'preview':close();bay.demo(arg,elapsed);$('perspective').value=({drill:4,winch:2,exit:2,suspension:3})[arg]||0;break;
+  case 'preview':close();bayPainted=false;bay.demo(arg,elapsed);$('perspective').value=({drill:4,winch:2,exit:2,suspension:3})[arg]||0;break;
   case 'garage':workshop(arg);break;
   case 'buy':{
    const [,name,,n]=upgrades.find(a=>a[0]===arg);
@@ -230,17 +232,19 @@ document.addEventListener('click',e=>{
  else if(e.target===$('overlay'))close();
 });
 document.addEventListener('change',e=>{if(e.target.id==='perspective'){
+ bayPainted=false;
  bay.demo('idle',elapsed);bay.select(Object.keys(bay.views)[+e.target.value]);e.target.blur();
 }});
 let drag=null;
 canvas.onpointerdown=e=>{canvas.setPointerCapture(e.pointerId);drag={x:e.clientX,y:e.clientY}};
 canvas.onpointermove=e=>{
- if(!drag)return;
+ if(!drag)return;bayPainted=false;
  (ingame?ctrl:bay).orbit(e.clientX-drag.x,e.clientY-drag.y);
  drag={x:e.clientX,y:e.clientY};
 };
 canvas.onlostpointercapture=()=>drag=null;
 canvas.onwheel=e=>{
+ bayPainted=false;
  if(ingame)ctrl.dist=clamp(ctrl.dist+e.deltaY*.00085,.38,1.8);
  else bay.zoom(e.deltaY);
 };
@@ -261,11 +265,15 @@ addEventListener('keydown',e=>{
   cfg.keys[rebinding]=e.code;rebinding='';saveConfig();const y=$('panel').lastChild.scrollTop;controls();$('panel').lastChild.scrollTop=y;
   return;
  }
- if(e.code==='Escape'&&!$('overlay').hidden){close();return}
+ if((e.code==='Escape'||e.code===cfg.keys.pause)&&!$('overlay').hidden){close();return}
  if(e.target.matches('input,select,textarea'))return;
  const id=Object.keys(cfg.keys).find(a=>cfg.keys[a]===e.code);
  if(!id)return;
- if(!ingame&&$('overlay').hidden)return;
+ if(!ingame&&$('overlay').hidden){
+  if(id==='hud'&&!e.repeat){e.preventDefault();$('garage').hidden=!$('garage').hidden}
+  if(id==='pause')$('garage').hidden=false;
+  return;
+ }
  e.preventDefault();if(!e.repeat){pressed.add(e.code);input(id)}
 });
 addEventListener('keyup',e=>pressed.delete(e.code));
@@ -286,13 +294,16 @@ function sampleInput(dt){
  for(const [i,id] of [[1,'drill'],[2,'exit'],[3,'view'],[9,'pause']])if(pad.buttons[i]?.pressed&&!prevPad[i])input(id);
  prevPad=pad.buttons.map(b=>b.pressed);
 }
-let last=0,first=true;
+let last=0,bayPainted=false;
 function frame(ms){
  const sec=ms*.001,raw=Math.max(.001,sec-last),dt=Math.min(.1,raw);last=sec;
  if(ingame)sampleInput(dt);
  if(!$('overlay').hidden&&!loading)return;
  elapsed+=dt;
  if(!ingame){
+  // An idle turntable has no moving parts. Redraw only after input or resizing.
+  if(bayPainted&&!bay.active)return;
+  bayPainted=true;
   bay.update(rig,elapsed,aspect);renderer.render(bay.scene,bay.camera);
   if(!loading)$('boot').hidden=true;
   return;
@@ -310,7 +321,7 @@ function frame(ms){
  renderer.render(scene,ctrl.camera);
  if(!hidden&&sim.time-lastHUD>.11){hud(sim,ctrl,cfg,details,fps);lastHUD=sim.time}
  if(sim.time>nextSave){nextSave=sim.time+6;persist()}
- if(raw<1){frameCount++;period+=raw}
+ frameCount++;period+=Math.min(.5,raw);
  if(period>2.6){
   fps=Math.round(frameCount/period);
   if(cfg.auto){

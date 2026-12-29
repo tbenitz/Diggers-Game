@@ -5,7 +5,7 @@ import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 import {at} from './simulation.js';
 import {infinite,gear,ease} from './data.js';
 
-const free=['spade','flat','smooth','flag'];
+const free=['shaft','spade','flat','smooth','flag'];
 const stations=['service','fuel','power','hoist','shed'];
 const store=['crate','rack'];
 const interactable=[...stations,...store,'lamp','bench','door'];
@@ -362,6 +362,15 @@ export function createBuild(scene,sim) {
       jack.position.copy(at(rig,sim.yaw,1.37,0,.13));jack.rotation.y=sim.yaw;
       jack.visible=true;jackTime=1.7;sim.pitch=sim.roll=sim.speed=0;sim.vy=2.1;
       return message('Wheel pads leveled · Back out slowly',readied());
+    }
+    if(id==='shaft'){
+      // Lower the coring tool through the last open section, up to a 15 m reach.
+      const h=world.floor(target.x,target.y+.6,target.z,15.6);
+      if(!Number.isFinite(h))return message('Shaft beyond reach · Work from a lower ledge');
+      if(target.distanceTo(rig)<4.25)return message('Keep the shaft clear of your truck');
+      if(!world.dig(target.x,h-.62,target.z,1.58))return message('No rock within reach');
+      sim.impact(target.clone().setY(h),sim.mat,false,yaw);
+      return message('Cored 2.2 m down · Repeat to deepen',readied());
     }
     if(id==='spade'||id==='flat'||id==='fill'||id==='smooth'){
       const d=sim.walking?1.94:5.18;

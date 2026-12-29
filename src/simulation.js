@@ -44,7 +44,7 @@ export class Simulation{
   if(!this.s.cable)return this.notify('Fit a spare cable in Equipment');
   if(this.winch){this.winch=null;this.notify('Cable released');return}
   if(!this.walking)return this.notify('Exit the rig to carry a line');
-  this.winch={front,len:0,tension:0};this.notify('Walk to a tree, rock or pylon and press T');
+  this.winch={front,len:0,tension:0,velocity:0};this.notify('Walk to a tree, rock or pylon and press T');
  }
  connect(){
   const w=this.winch;if(!w||w.anchor||!this.walking)return false;
@@ -78,7 +78,7 @@ export class Simulation{
  exit(){
   if(this.transition||this.swap)return;
   if(this.walking){
-   if(this.r.distanceTo(this.p)>5.8)return this.notify('Return to the rig to enter');
+   if(this.r.distanceTo(this.p)>6.6)return this.notify('Return to the rig to enter');
    if(this.winch&&!this.winch.anchor)this.winch=null;
    this.transition={time:0,out:false,to:this.p.clone()};this.walking=false;
   }else{
@@ -92,7 +92,7 @@ export class Simulation{
    }
    if(!to)return this.notify('No clear exit · Reverse into open space');
    this.transition={time:0,out:true,to};this.drill=false;this.speed=0;this.jump=0;
-   this.walkYaw=this.yaw+Math.PI;
+   this.walkYaw=this.yaw-1.57;this.cameraFacing=this.walkYaw;
   }
  }
  shiftHead(id,fast=false){
@@ -101,7 +101,7 @@ export class Simulation{
  }
  travelTo(i=0){
   const c=regions[i];
-  this.walking=false;this.winch=null;this.drill=false;this.transition=null;
+  this.walking=false;this.winch=null;this.drill=false;this.transition=null;this.swap=null;
   this.r.set(c.x,0,c.z);this.speed=this.vy=this.yaw=this.pitch=this.roll=this.door=0;
   this.snapAim();this.s.fuel=Math.max(25,this.s.fuel);this.s.condition=Math.max(40,this.s.condition);
   this.s.cable=true;
@@ -142,6 +142,16 @@ export class Simulation{
   this.heat-=dt;this.delay-=dt;
   if(!turn||this.delay>0||this.rpm<rpm*.12)return;
   this.delay=.055;
+  if(id===4||id===11||id===13){
+   const target=this.land.anchors.find(o=>o.name==='Rock outcrop'&&o.pos.distanceTo(this.tip)<o.radius+1.08);
+   if(target&&target.id!==this.winch?.anchor?.id&&!s.collected.includes(target.id)){
+    this.land.collect(target.id);s.collected.push(target.id);this.heat=.6;
+    this.impact(target.pos.clone(),6,false,this.yaw);
+    this.notify('Outcrop cleared');this.delay=.35;
+    if(Object.values(s.samples).reduce((a,b)=>a+b,0)<this.capacity)s.samples[6]=(s.samples[6]||0)+1;
+    return;
+   }
+  }
   // Sample the cutting envelope. A helix touching fresh rock is allowed to bite;
   // open air and repeated stationary passes should never generate mining income.
   const depth=this.radius,span=Math.min(1.35,depth*.65);
@@ -187,7 +197,7 @@ export class Simulation{
   const force=clamp((accel-this.speed)*2.6,-10,6.5)*grip;
   this.speed+=dt*(brake?-this.speed*13:force-(key?slope*6:Math.sign(slope)*Math.max(0,Math.abs(slope)-grip*.53)*9));
   if(this.heat>0&&this.drill)this.speed=Math.min(this.speed,this.cutSpeed);
-  if(this.walking||this.transition)this.speed=0;
+  if(this.walking||this.transition||this.swap)this.speed=0;
   this.steer=ease(this.steer,this.walking?0:(k.left-k.right)*.62/(1+Math.abs(this.speed)*.048),7,dt);
   const oldYaw=this.yaw;
   this.yaw+=Math.tan(this.steer)*this.speed*dt/3.15*t[4]*heads[s.head][4]*Math.min(1,grip+.25);
@@ -197,11 +207,17 @@ export class Simulation{
    const delta=w.anchor.pos.clone().sub(this.hook()),dist=delta.length();
    w.len=clamp(w.len+(k.slack-k.reel)*dt*3.1,1.3,this.lineLimit);
    const tension=Math.max(0,dist-w.len)*1.65;
+   if(!tension)w.velocity=0;
    w.tension=clamp(tension,0,1);
    if(s.mode===2&&tension>1.85*w.anchor.strength+.6){
     this.winch=null;s.cable=false;this.notify('Cable snapped · Fit a spare in Equipment');
    }else if(dist>0&&tension>0){
-    const pull=Math.min(1,tension)*w.anchor.strength*(up('winch')?5.6:3.7)*(brake?.22:1);
+    // Stretch creates tension. Tire drag damps the cable-induced velocity independently
+    // of the powertrain, including while the operator is on foot.
+    const mass=[2800,2610,3070,4390][s.rig],drag=(brake?8:1.75)+grip*.55;
+    const pullForce=Math.min(1,tension)*w.anchor.strength*(up('winch')?43500:28900);
+    w.velocity=clamp(w.velocity+(pullForce/mass-drag*w.velocity)*dt,0,4.6);
+    const pull=w.velocity;
     delta.normalize();move.addScaledVector(delta,pull*dt);
     this.yaw-=delta.dot(side(this.yaw))*(w.front?1:-1)*dt*pull*.22;
    }
@@ -226,9 +242,9 @@ export class Simulation{
     if(world.density(v.x,v.y,v.z)>.05||world.density(v.x,v.y+(z===0?1.64:1),v.z)>.06){blocked=true;break}
    }
   }
-  if(this.speed>0&&(!this.drill||this.rpm<15||this.heat<=0)){
+  if(this.speed>0){
    const q=this.tip.clone().add(move);
-   if(world.density(q.x,q.y,q.z)>.08||this.blocked(q,.32))blocked=true;
+   if(((!this.drill||this.rpm<15||this.heat<=0)&&world.density(q.x,q.y,q.z)>.08)||this.blocked(q,.32))blocked=true;
   }
   this.stuck=blocked&&!!key;
   if(!blocked){
@@ -244,7 +260,7 @@ export class Simulation{
    s.distance+=Math.abs(this.speed)*dt;
   }else{
    if(s.mode===2&&Math.abs(this.speed)>5)s.condition=Math.max(0,s.condition-Math.abs(this.speed)*(up('frame')?.16:.5));
-   this.speed=0;this.yaw=oldYaw;
+   this.speed=0;this.yaw=oldYaw;if(w)w.velocity=0;
   }
   this.vy-=dt*16;
   if(this.floorY>=r.y+this.vy*dt){r.y=ease(r.y,this.floorY,16,dt);this.vy=0}
@@ -264,6 +280,14 @@ export class Simulation{
   if(k.brake&&this.grounded)this.jump=5.8;
   this.jump-=16*dt;
   if(swim)this.jump=clamp(this.water-1.18,-1,1)*3+(k.brake?2:0);
+  // Move the operator clear when a winched corner swings through their old position.
+  const relative=p.clone().sub(this.r).applyAxisAngle(V(0,1,0),-this.yaw);
+  if(Math.abs(relative.x)<1.47&&Math.abs(relative.z)<2.88&&Math.abs(relative.y)<2.4){
+   if(1.47-Math.abs(relative.x)<2.88-Math.abs(relative.z))relative.x=Math.sign(relative.x||1)*1.49;
+   else relative.z=Math.sign(relative.z||1)*2.91;
+   const out=at(this.r,this.yaw,relative.x,relative.y,relative.z);
+   if(this.world.density(out.x,out.y+.4,out.z)<0)p.copy(out);
+  }
   for(const axis of ['x','z']){
    const q=p.clone();q[axis]+=v[axis];
    if(this.winch&&!this.winch.anchor&&this.hook().distanceTo(q)>this.lineLimit-.2)continue;
@@ -321,7 +345,7 @@ export class Simulation{
   }
  }
  collect(){
-  const d=this.nearest;if(!d||d.pos.distanceTo(this.u)>(this.walking?3.5:5))return false;
+  const d=this.nearest;if(!d||d.pos.distanceTo(this.u)>(this.walking?3.8:5.4))return false;
   const a=this.u.clone().add(V(0,1,0));
   for(let i=.1;i<.91;i+=.1){const p=a.clone().lerp(d.pos,i);if(this.world.density(p.x,p.y,p.z)>.08)return false}
   const value=d.value*(this.s.mode===3?3:1);

@@ -106,3 +106,11 @@ test('Expedition charges only for accepted placements and can service an empty t
   assert.equal(s.fuel,100);
   build.dispose();
 });
+
+test('Repeated coring deepens a vertical shaft without cutting beneath the truck',()=>{
+ const {build,world}=setup();
+ for(let i=0;i<4;i++)assert.ok(build.use('shaft'));
+ assert.ok(world.floor(0,.6,-7.8,14)<-7);
+ assert.ok(Math.abs(world.floor(0,2,0))<.1);
+ assert.ok(createVolume(world.serialize()).floor(0,.6,-7.8,14)<-7);
+});

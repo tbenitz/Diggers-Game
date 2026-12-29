@@ -51,10 +51,11 @@ export function guide(cfg){
  const k=id=>key(cfg,id);
  modal('Field guide',`<div id="guide"><h3>First breakthrough</h3>
  <p>Drive straight from the mountain landing with ${k('forward')}. Start the auger with ${k('drill')} before you hit the wall. Keep the drill level and hold the throttle through the rock. Brake near the blue crystals, then press ${k('interact')} to collect a sample.</p>
- <h3>Shape your tunnel</h3><p>Tap ${k('lower')} or ${k('raise')} to angle down or up. Start with 5–10°. ${k('level')} straightens the boom. Swing with ${k('swingL')} ${k('swingR')}, lift with ${k('drop')} ${k('lift')}, extend with ${k('retract')} ${k('extend')}. Change power with ${k('power')}. Fit heads with ${k('heads')}. Expand the reamer with ${k('expand')}. The micro drill cuts a walking passage.</p>
+ <h3>Shape your tunnel</h3><p>Tap ${k('lower')} or ${k('raise')} to angle down or up. Start with 5–10°. ${k('level')} straightens the boom. Swing with ${k('swingL')} ${k('swingR')}, lift with ${k('drop')} ${k('lift')}, extend with ${k('retract')} ${k('extend')}. Change power with ${k('power')}. Fit heads with ${k('heads')}. Expand the reamer with ${k('expand')}. The micro drill cuts a walking passage. The crusher, hammer cutter and TBM can break marked outcrops.</p>
  <h3>Leave the cab</h3><p>Press ${k('exit')} near the truck to get in or out. Drag to look, scroll to zoom, or press ${k('view')} to cycle views. Use ${k('light')} for lights and ${k('brake')} to jump on foot. Survey drones use movement keys plus ${k('lower')} and ${k('raise')} for height. Toggle the drone with ${k('drone')}.</p>
  <h3>Recover a rig</h3><p>On foot beside your rig, use ${k('winch')} to take a cable. Walk to a marked recovery post, large tree or rock. Press ${k('winch')} nearby to attach. Hold ${k('reel')} to pull or ${k('slack')} for slack. Use ${k('winch')} again to release. Place your own anchor with ${k('build')}. ${k('reset')} returns the rig to a regional clearing.</p>
  <h3>Explore on your terms</h3><p>${k('build')} places equipment ahead of you. Repeat with ${k('place')} and use nearby stations with ${k('interact')}. ${k('map')} opens the survey and region landings. ${k('garage')} opens upgrades, cargo and your log. ${k('radar')} toggles instruments. Hide the interface with ${k('hud')}.</p>
+ <p>Place a vertical shaft on open ground, then repeat to core down in 2.2 m steps. Stand clear of the opening and deploy a bridge to cross it.</p>
  <p>Each mode has its own local save in this browser. Returning to the vehicle bay keeps your tunnels. The survival rig uses fuel and bit life. Service stations restore them. The emergency recovery always leaves enough to start again.</p>
  <h3>Gamepad</h3><p>Left stick moves, right stick looks. South button brakes or jumps. East toggles the drill, west enters or exits, north changes view. Start pauses.</p></div>${btn('controls','All controls & remapping')}`,'Operator handbook');
 }
@@ -66,16 +67,34 @@ export function hud(sim,ctrl,cfg,details,fps){
  const status=w?`${w.front?'Front':'Rear'} line · ${w.len.toFixed(1)} m · ${w.anchor?pct(w.tension)+' tension':'Carrying'}`:foot?'On foot':sim.swap?'Fitting head…':sim.drill?'Cutting':'Standby';
  $('tele').innerHTML=`<div class="speed">${Math.round(Math.abs(foot?sim.walkSpeed:sim.speed)*3.6)}<small>km/h</small></div><div class="drillstat"><div class="row apart"><b>${foot?'Explorer':heads[s.head][0]}</b><span class="gold">${foot?'':deg(aim.pitch)}</span></div><div class="meter"><i style="width:${pct(sim.load)}"></i></div><small>${status}</small>${!foot?`<div><small>${Math.round(sim.rpm)} RPM · ${pct(sim.load)} load · ${Math.ceil(s.condition)}% rig</small></div>`:''}${s.mode===2?`<div><small class="gold">Fuel ${Math.ceil(s.fuel)}%</small></div>`:''}</div>`;
  const hint=ctrl.drone?[['drone','Return'],['raise','Up'],['lower','Down']]:foot?[['exit','Enter'],['winch','Winch'],['build','Tools'],['interact','Use'],['guide','Help']]:[['drill','Drill'],['heads','Heads'],['exit','Exit'],['view','View'],['build','Build'],['guide','Help']];
- if(!$('hint').matches(':hover'))$('hint').innerHTML=hint.map(([a,n])=>btn(a,k(a)+n,'shortcut')).join('');
+ const shortcuts=hint.map(([a,n])=>btn(a,k(a)+n,'shortcut')).join('');
+ if($('hint').dataset.current!==shortcuts){$('hint').dataset.current=shortcuts;$('hint').innerHTML=shortcuts}
  let hintText='';
- if(sim.nearest)hintText=`${k('interact')} ${esc(sim.nearest.name)} · ${sim.range.toFixed(1)} m`;
+ if(sim.nearest)hintText=`${sim.range<=(foot?3.8:5.4)?k('interact'):'Approach'} ${esc(sim.nearest.name)} · ${sim.range.toFixed(1)} m`;
  else if(sim.stuck)hintText=sim.drill?'Blocked · Center boom or reverse and widen the cut':k('drill')+' Activate drill or steer around';
  else if(!foot&&sim.time<16&&sim.r.length()<13)hintText=`${k('forward')} Drive toward the mountain &nbsp; ${k('drill')} ${sim.drill?'Drill running':'Start auger'}`;
- else if(foot&&sim.r.distanceTo(sim.u)>5)hintText=`Rig · ${Math.round(sim.r.distanceTo(sim.u))} m`;
+ else if(foot)hintText=sim.r.distanceTo(sim.u)<=6.6?k('exit')+' Enter rig &nbsp; '+k('winch')+' Winch':`Rig · ${Math.round(sim.r.distanceTo(sim.u))} m`;
  if(sim.swap)hintText=`${['Motor stop','Release pins','Exchange head','Lock coupler','Spin up'][Math.min(4,Math.floor(sim.swap.t*5))]} · ${pct(sim.swap.t)}`;
  if(w)hintText=w.anchor?`${k('reel')} Pull &nbsp; ${k('slack')} Slack &nbsp; ${k('winch')} Release`:sim.nearAnchor()?k('winch')+' Attach to '+esc(sim.nearAnchor().name):`Find an anchor · ${Math.max(0,sim.lineLimit-w.len).toFixed(0)} m left`;
  if(ctrl.drone)hintText='Drone · Drag to turn · Move with driving keys';
  $('prompt').innerHTML=hintText;
+ const pins=[];
+ function pin(position,label,style='',dy=.7){
+  const q=position.clone();q.y+=dy;q.project(ctrl.camera);
+  if(q.z<=0||q.z>=1||Math.abs(q.x)>.85||Math.abs(q.y)>.76)return;
+  const x=(q.x+1)*innerWidth*.5,y=(1-q.y)*innerHeight*.5;
+  if(pins.some(p=>Math.abs(x-p.x)<126&&Math.abs(y-p.y)<32))return;
+  pins.push({x,y,html:`<span class="pin ${style}" style="left:${x}px;top:${y}px">${esc(label)}</span>`});
+ }
+ if(w&&!w.anchor){
+  const hook=sim.hook();
+  const anchors=[...sim.land.anchors,...sim.sites].filter(a=>a.pos.distanceTo(hook)<=sim.lineLimit&&Math.abs(a.pos.y-u.y)<6);
+  anchors.sort((a,b)=>a.pos.distanceToSquared(u)-b.pos.distanceToSquared(u));
+  for(const a of anchors.slice(0,5))pin(a.pos,a.name+' · '+Math.round(a.pos.distanceTo(u))+' m','hook',.26);
+ }else if(w)pin(w.anchor.pos,'Connected','hook',.45);
+ else if(sim.nearest)pin(sim.nearest.pos,sim.nearest.name);
+ if(foot&&u.distanceTo(sim.r)>6.6)pin(sim.r,trucks[s.rig][0]+' · '+Math.round(u.distanceTo(sim.r))+' m','hook',3.15);
+ $('target').innerHTML=pins.map(p=>p.html).join('');
  const scan=unlocked(s,'radar');
  const near=scan?Math.min(...caves.map(c=>Math.hypot(c.x-u.x,c.y-u.y,c.z-u.z))):0;
  $('instrument').innerHTML=details?`<span class="lab">${esc(s.paint[s.rig]?.name||trucks[s.rig][0])}  /  ${fps} FPS<br>XZ  ${u.x.toFixed(1)}  ${u.z.toFixed(1)}<br>Elevation  ${u.y.toFixed(1)} m<br>Incline ${deg(sim.pitch)}   Roll ${deg(sim.roll)}<br>Boom  ${deg(aim.yaw)}  +${aim.extend.toFixed(1)} m<br>Power  ${pct(sim.power)}<br>${money(s)}<br>Bored  ${Math.round(s.bore)} m${s.mode===4?' / 250 m':''}<br>${scan?'Chamber center  '+near.toFixed(0)+' m<br>Water  '+Math.max(0,sim.water).toFixed(1)+' m':'Scanner offline'}</span>`:'';

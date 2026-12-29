@@ -48,6 +48,9 @@ export function createTerrain(scene,seed=721,edits=[]){
       const g=new THREE.BufferGeometry();
       const array=new Float32Array(Math.max(16384,pos.length+4096)*3);
       g.setAttribute('position',new THREE.BufferAttribute(array,3).setUsage(THREE.DynamicDrawUsage));
+      // Explicit normals for WebGPU's unlit double-sided pipeline.
+      const n=new Float32Array(array.length);for(let j=1;j<n.length;j+=3)n[j]=1;
+      g.setAttribute('normal',new THREE.BufferAttribute(n,3));
       curtain=new THREE.Mesh(g,shade);
       curtain.name='Cavern horizon';curtain.frustumCulled=false;
       scene.add(curtain);

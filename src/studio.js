@@ -107,8 +107,8 @@ export function studio(){
  const hook=new T.Mesh(new T.TorusGeometry(.18,.055,8,12),amber);scene.add(cable,hook);
  let angle=-2.38,el=.21,zoom=1,view='orbit',motion='idle',t0=0;
  const views={orbit:[-2.36,.22,1],front:[Math.PI,.16,1],rear:[0,.24,.83],side:[-Math.PI/2,.18,1],bit:[-2.24,.28,.47],cab:[0,0,1]};
- return {scene,camera,views,
-  orbit(x,y){if(view==='cab')return;angle-=x*.008;el=clamp(el+y*.006,.025,1.5)},
+ return {scene,camera,views,get active(){return motion!=='idle'},
+  orbit(x,y){angle-=x*.008;el=clamp(el+y*.006,view==='cab'?-.95:.025,1.5)},
   zoom(n){zoom=clamp(zoom+n*.0008,.29,1.57)},
   select(name){[angle,el,zoom]=views[name];view=name},
   demo(id,time){motion=id;t0=time;this.select(id==='winch'||id==='exit'?'rear':id==='suspension'?'side':id==='drill'?'bit':'orbit')},
@@ -126,7 +126,7 @@ export function studio(){
    const d=Math.max(12.4,21/aspect)*zoom;
    camera.aspect=aspect;camera.fov=view==='cab'?80:34;
    camera.clearViewOffset();
-   if(view==='cab'){camera.position.copy(rig.eye);camera.lookAt(-.22,1.12,-4.2)}
+   if(view==='cab'){camera.position.copy(rig.eye);camera.rotation.set(-.37-el,angle-.06,0,'YXZ')}
    else{
     camera.position.setFromSphericalCoords(d,Math.PI/2-el,angle).add(target);camera.lookAt(target);
     camera.setViewOffset(aspect*1000,1000,small?0:-aspect*105,small?0:22,aspect*1000,1000);

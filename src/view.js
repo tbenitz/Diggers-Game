@@ -75,8 +75,10 @@ export function makeView(scene,sim){
    work.position.copy(sim.local(0,2.12,-4));work.intensity=sim.drill?10:sim.light&&!stand?3:0;
    let view=this.index;
    if(sim.swap)view=3;
-   if(stand&&!this.drone)sim.cameraFacing=sim.yaw+this.az;
-   let yaw=sim.yaw+this.az,el=this.el,fov=64,eye,focus;
+   // Keep the operator's heading fixed while torque swings the chassis.
+   if(!stand)this.facing=sim.yaw;
+   if(stand&&!this.drone)sim.cameraFacing=(this.facing??sim.yaw)+this.az;
+   let yaw=stand?sim.cameraFacing:sim.yaw+this.az,el=this.el,fov=64,eye,focus;
    const look=(origin,heading,down)=>origin.clone().add(along(heading,5)).add(v(0,-5*Math.tan(down),0));
    if(this.drone){
     const mot=along(yaw,k.forward-k.reverse).add(side(yaw,k.right-k.left));
@@ -84,6 +86,21 @@ export function makeView(scene,sim){
     const q=this.fly.clone().addScaledVector(mot,dt*(k.boost?17:7));
     if(q.distanceTo(u)<55&&world.density(q.x,q.y,q.z)<-.15)this.fly.copy(q);
     eye=this.fly.clone();focus=look(eye,yaw,el);
+   }else if(stand&&sim.winch?.anchor&&view===0&&(k.reel||k.slack||sim.winch.tension>.02)){
+    // Put the camera beside a loaded line, looking at both ends of the recovery.
+    const target=sim.ropeEnd(),span=target.distanceTo(r);
+    const center=target.clone().lerp(r,.52);center.y+=.7;
+    const axis=Math.atan2(target.z-r.z,r.x-target.x);
+    const dir=along(axis,-.85);dir.y=.59;
+    const distance=clamp((span*.84+4.8)*this.dist,6,27);
+    eye=center.clone();
+    for(let d=.35;d<distance;d+=.28){
+     const q=center.clone().addScaledVector(dir,d);
+     if(world.density(q.x,q.y,q.z)>-.2)break;
+     eye.copy(q);
+    }
+    if(eye.distanceTo(center)<3.4){eye=p.clone().add(v(0,1.7,0));person.root.visible=false}
+    focus=center;fov=75;
    }else if(stand&&view===1){
     person.root.visible=false;eye=p.clone().add(v(0,sim.crouch?1:1.61,0));focus=look(eye,yaw,el);fov=74;
    }else if(stand||view===0||view===5||view===6||sim.transition){
@@ -91,17 +108,23 @@ export function makeView(scene,sim){
     if(view===6){yaw+=1.22+.35*Math.sin(time*.43);el=.34;fov=55}
     if(view===5){yaw+=.72;el+=.36}
     if(sim.transition){yaw+=.58;el=.29}
+    if(!stand&&view===0&&!sim.transition)yaw+=.31*(1-inside);
     const len=(stand?4.3:view===6?12:view===5?7:9.65)*this.dist;
     const dir=along(yaw,-Math.cos(el));dir.y=Math.sin(el);
     let reach=len;
     for(let d=.26;d<len;d+=.22){
      const q=seat.clone().addScaledVector(dir,d);
-     if(world.density(q.x,q.y,q.z)>-.21){reach=Math.max(.2,d-.38);break}
+     const body=stand?q.clone().sub(sim.r).applyAxisAngle(v(0,1,0),-sim.yaw):null;
+     const occluded=stand&&body.y<2.84&&body.y>-.2&&Math.abs(body.x)<1.48&&body.z>-2.78&&body.z<2.85;
+     if(occluded||world.density(q.x,q.y,q.z)>-.21){reach=Math.max(.2,d-.38);break}
     }
     if(reach<3.55&&!stand&&!sim.transition)view=2;
     eye=seat.clone().addScaledVector(dir,reach);
     focus=seat.clone().add(along(yaw,stand?1:2.9));focus.y-=stand?0:.63;
-    if(stand&&reach<1.03)person.root.visible=false;
+    if(stand&&reach<1.03){
+     person.root.visible=false;eye=p.clone().add(v(0,sim.crouch?1:1.61,0));
+     focus=look(eye,yaw,el);fov=74;
+    }
    }
    if(!this.drone&&!stand&&!sim.transition){
     if(view===1){eye=rig.eye.clone().applyEuler(sim.rota).add(r);focus=look(eye,yaw,el+.079-sim.pitch);fov=82}
